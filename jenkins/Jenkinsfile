@@ -1,0 +1,97 @@
+// ─────────────────────────────────────────────────────────
+// Jenkinsfile — EMS CI/CD Pipeline
+// Stages: Checkout → Test → Build → Deploy → Health Check
+// ─────────────────────────────────────────────────────────
+
+pipeline {
+    agent any
+
+    environment {
+        APP_DIR     = "app"
+        DEPLOY_USER = "ec2-user"
+        APP_PATH    = "/home/ec2-user/ems"
+        // Store these in Jenkins → Manage Jenkins → Credentials
+        EC2_HOST    = credentials('EC2_HOST')
+        DB_HOST     = credentials('DB_HOST')
+        DB_PASSWORD = credentials('DB_PASSWORD')
+    }
+
+    triggers {
+        githubPush()
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                echo '===== Checking out code ====='
+                checkout scm
+            }
+        }
+
+        stage('Test') {
+            steps {
+                echo '===== Running Tests ====='
+                dir("${APP_DIR}") {
+                    sh '''
+                        pip3 install flask pymysql --quiet
+                        python3 -m py_compile app.py
+                        echo "Syntax OK!"
+                    '''
+                }
+            }
+        }
+
+        stage('Build') {
+            steps {
+                echo '===== Installing Dependencies ====='
+                dir("${APP_DIR}") {
+                    sh 'pip3 install -r requirements.txt --quiet'
+                }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                echo '===== Deploying to EC2 ====='
+                sshagent(['EC2_SSH_KEY']) {
+                    sh '''
+                        # Copy app files to EC2
+                        scp -o StrictHostKeyChecking=no -r ${APP_DIR}/* \
+                            ${DEPLOY_USER}@${EC2_HOST}:${APP_PATH}/app/
+
+                        # Restart the Flask service on EC2
+                        ssh -o StrictHostKeyChecking=no \
+                            ${DEPLOY_USER}@${EC2_HOST} \
+                            "pip3 install -r ${APP_PATH}/app/requirements.txt --quiet && \
+                             sudo systemctl restart ems && \
+                             echo App restarted OK"
+                    '''
+                }
+            }
+        }
+
+        stage('Health Check') {
+            steps {
+                echo '===== Health Check ====='
+                sh '''
+                    sleep 10
+                    STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://${EC2_HOST}/)
+                    echo "HTTP Status: $STATUS"
+                    if [ "$STATUS" = "200" ]; then
+                        echo "SUCCESS — App is live!"
+                    else
+                        echo "FAILED — App returned $STATUS"
+                        exit 1
+                    fi
+                '''
+            }
+        }
+    }
+
+    post {
+        success { echo "PIPELINE PASSED — App deployed successfully!" }
+        failure { echo "PIPELINE FAILED — Check logs above." }
+        always  { echo "Pipeline finished." }
+    }
+}
