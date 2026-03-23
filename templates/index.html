@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block extra_style %}
+<style>
+  .page-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;
+  }
+  .page-title { font-family: 'Syne', sans-serif; font-size: 1.5rem; color: #fff; }
+  .search-box {
+    display: flex; gap: 0.5rem;
+  }
+  .search-box input {
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); padding: 0.5rem 1rem; border-radius: 6px;
+    font-size: 0.875rem; width: 240px; font-family: 'DM Sans', sans-serif;
+    outline: none;
+  }
+  .search-box input:focus { border-color: var(--accent); }
+
+  .stats-row {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 1rem; margin-bottom: 2rem;
+  }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 1.2rem 1.4rem;
+  }
+  .stat-card .label { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+  .stat-card .value { font-family: 'Syne', sans-serif; font-size: 1.8rem; color: #fff; }
+  .stat-card .value span { color: var(--accent); font-size: 1rem; }
+
+  table { width: 100%; border-collapse: collapse; }
+  .table-wrap {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+  }
+  thead { background: rgba(255,255,255,0.03); }
+  th {
+    text-align: left; padding: 0.9rem 1.2rem;
+    font-size: 0.78rem; font-weight: 600; color: var(--muted);
+    letter-spacing: 0.5px; text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 0.9rem 1.2rem; font-size: 0.875rem;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .dept-badge {
+    background: rgba(91,127,255,0.12); color: var(--accent);
+    border: 1px solid rgba(91,127,255,0.25);
+    padding: 2px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 500;
+  }
+  .actions { display: flex; gap: 0.5rem; }
+  .empty { text-align: center; padding: 3rem; color: var(--muted); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-title">Employees</div>
+  <form class="search-box" method="GET" action="/">
+    <input type="text" name="search" placeholder="Search name, dept..." value="{{ search }}"/>
+    <button type="submit" class="btn btn-primary">Search</button>
+    {% if search %}<a href="/" class="btn btn-ghost">Clear</a>{% endif %}
+  </form>
+</div>
+
+<!-- Stats -->
+<div class="stats-row">
+  <div class="stat-card">
+    <div class="label">Total Employees</div>
+    <div class="value">{{ employees|length }}<span> staff</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Departments</div>
+    <div class="value">{{ employees|map(attribute='department')|unique|list|length }}<span> depts</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Avg Salary</div>
+    <div class="value">
+      {% if employees %}
+        ₹<span>{{ "{:,.0f}".format(employees|map(attribute='salary')|map('float')|sum / employees|length) }}</span>
+      {% else %}0{% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Table -->
+<div class="table-wrap">
+  {% if employees %}
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Department</th>
+        <th>Position</th>
+        <th>Salary</th>
+        <th>Joined</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for emp in employees %}
+      <tr>
+        <td style="color:var(--muted)">{{ emp.id }}</td>
+        <td style="font-weight:500;color:#fff">{{ emp.name }}</td>
+        <td style="color:var(--muted)">{{ emp.email }}</td>
+        <td><span class="dept-badge">{{ emp.department }}</span></td>
+        <td>{{ emp.position }}</td>
+        <td style="color:var(--success)">₹{{ "{:,.0f}".format(emp.salary|float) }}</td>
+        <td style="color:var(--muted)">{{ emp.joined_date }}</td>
+        <td>
+          <div class="actions">
+            <a href="/edit/{{ emp.id }}" class="btn btn-ghost">Edit</a>
+            <a href="/delete/{{ emp.id }}" class="btn btn-danger"
+               onclick="return confirm('Delete {{ emp.name }}?')">Del</a>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">
+    {% if search %}No employees match "{{ search }}"{% else %}No employees yet. <a href="/add" style="color:var(--accent)">Add one!</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
